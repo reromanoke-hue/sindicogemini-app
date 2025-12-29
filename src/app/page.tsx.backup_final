@@ -1,0 +1,355 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useApp } from "@/context/AppContext";
+import LoadingOverlay from "@/components/LoadingOverlay";
+import Logo from "@/components/Logo";
+
+export default function Home() {
+    const router = useRouter();
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const [isDragging, setIsDragging] = useState(false);
+    const [menuOpen, setMenuOpen] = useState(false);
+    const { analyses, uploadAndAnalyze, isProcessing, progress } = useApp();
+
+    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const files = e.target.files ? Array.from(e.target.files) : [];
+        if (files.length > 0) {
+            setSelectedFiles(prev => [...prev, ...files]);
+        }
+    };
+
+    const handleDragOver = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(true);
+    };
+
+    const handleDragLeave = () => {
+        setIsDragging(false);
+    };
+
+    const handleDrop = (e: React.DragEvent) => {
+        e.preventDefault();
+        setIsDragging(false);
+        const file = e.dataTransfer.files[0];
+        if (files.length > 0) {
+            setSelectedFiles(files);
+        }
+    };
+
+    const handleAnalyze = async () => {
+        if (selectedFiles.length === 0) {
+            alert('Por favor, selecione um arquivo primeiro.');
+            return;
+        }
+
+        try {
+            await uploadAndAnalyze(selectedFiles);
+            // Loading overlay will show automatically via isProcessing state
+            // When complete, redirect to results
+            const isAudio = selectedFiles[0]?.type.startsWith('audio/');
+            // Redirect will happen in useEffect when processing completes
+        } catch (error) {
+            console.error('Error uploading file:', error);
+        }
+    };
+
+    const getStatusColor = (status: string) => {
+        switch (status) {
+            case 'completed': return { bg: 'bg-green-100', text: 'text-green-700', border: 'border-green-200', label: 'Concluído' };
+            case 'attention': return { bg: 'bg-yellow-100', text: 'text-yellow-700', border: 'border-yellow-200', label: 'Atenção' };
+            case 'processing': return { bg: 'bg-blue-100', text: 'text-blue-700', border: 'border-blue-200', label: 'Processando' };
+            case 'critical': return { bg: 'bg-red-100', text: 'text-red-700', border: 'border-red-200', label: 'Crítico' };
+            default: return { bg: 'bg-gray-100', text: 'text-gray-700', border: 'border-gray-200', label: status };
+        }
+    };
+
+    const getIcon = (fileType: string, status: string) => {
+        if (status === 'critical') return 'warning';
+        return fileType === 'audio' ? 'mic' : 'description';
+    };
+
+    // Redirect to result when processing completes
+    useEffect(() => {
+        if (!isProcessing && progress >= 100 && selectedFiles.length > 0) {
+            router.push('/resultado');
+        }
+    }, [isProcessing, progress, selectedFiles, router]);
+
+    const handleCancelProcessing = () => {
+        window.location.reload();
+    };
+
+    return (
+        <>
+            <LoadingOverlay
+                isProcessing={isProcessing}
+                progress={progress}
+                fileType={selectedFiles[0]?.type.startsWith('audio/') ? 'audio' : 'document'}
+                onCancel={handleCancelProcessing}
+            />
+            <div className="min-h-screen flex flex-col">
+                {/* Header */}
+                <header className="w-full bg-gradient-to-r from-[#1e1b4b] to-primary shadow-lg relative z-20">
+                    <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
+                        <Link href="/" className="flex items-center gap-3 sm:gap-4">
+                            <div className="size-8 sm:size-10">
+                                <Logo size={40} />
+                            </div>
+                            <div className="flex flex-col">
+                                <h1 className="text-white text-lg sm:text-xl font-bold leading-none tracking-tight">SíndicoDoc</h1>
+                                <span className="text-indigo-100 text-[10px] sm:text-xs font-medium tracking-wide opacity-90">Analisador Inteligente</span>
+                            </div>
+                        </Link>
+
+                        {/* Desktop Navigation */}
+                        <div className="hidden md:flex items-center gap-4">
+                            <nav className="flex items-center gap-1">
+                                <Link className="flex items-center gap-2 px-3 py-2 rounded-lg text-white bg-white/10 font-medium" href="/">
+                                    <span className="material-symbols-outlined text-[20px]">add_circle</span>
+                                    <span className="text-sm">Nova Análise</span>
+                                </Link>
+                                <Link className="flex items-center gap-2 px-3 py-2 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10 transition-all duration-300" href="/historico">
+                                    <span className="material-symbols-outlined text-[20px] opacity-70">history</span>
+                                    <span className="text-sm font-medium">Histórico</span>
+                                </Link>
+                            </nav>
+                        </div>
+
+                        {/* Mobile Menu Button */}
+                        <button
+                            onClick={() => setMenuOpen(!menuOpen)}
+                            className="md:hidden p-2 rounded-lg hover:bg-white/10 text-white"
+                        >
+                            <span className="material-symbols-outlined">{menuOpen ? 'close' : 'menu'}</span>
+                        </button>
+                    </div>
+
+                    {/* Mobile Menu */}
+                    {menuOpen && (
+                        <div className="md:hidden bg-[#1e1b4b] border-t border-white/10 px-4 py-4">
+                            <nav className="flex flex-col gap-2">
+                                <Link
+                                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-white bg-white/10"
+                                    href="/"
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <span className="material-symbols-outlined">add_circle</span>
+                                    <span>Nova Análise</span>
+                                </Link>
+                                <Link
+                                    className="flex items-center gap-2 px-3 py-2 rounded-lg text-indigo-100 hover:text-white hover:bg-white/10"
+                                    href="/historico"
+                                    onClick={() => setMenuOpen(false)}
+                                >
+                                    <span className="material-symbols-outlined">history</span>
+                                    <span>Histórico</span>
+                                </Link>
+                            </nav>
+                        </div>
+                    )}
+                </header>
+
+                {/* Main Content */}
+                <main className="flex-grow flex flex-col lg:flex-row p-4 sm:p-6 relative overflow-hidden max-w-[1400px] w-full mx-auto gap-6">
+                    {/* Background Effects */}
+                    <div className="absolute top-[-20%] left-[-10%] w-[500px] h-[500px] bg-primary/5 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+                    <div className="absolute bottom-[-20%] right-[-10%] w-[600px] h-[600px] bg-indigo-300/10 rounded-full blur-3xl -z-10 pointer-events-none"></div>
+
+                    {/* Upload Section */}
+                    <div className="flex-grow flex flex-col justify-center">
+                        <div className="w-full max-w-4xl mx-auto flex flex-col gap-6 sm:gap-8">
+                            <div className="text-center space-y-2">
+                                <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 dark:text-white tracking-tight">Nova Análise</h2>
+                                <p className="text-slate-500 dark:text-slate-400 text-base sm:text-lg max-w-2xl mx-auto">
+                                    Centralize e analise documentos de condomínio com IA.
+                                </p>
+                            </div>
+
+                            <div className="glass-effect rounded-2xl shadow-xl dark:shadow-slate-900/20 dark:border dark:border-slate-700/50 overflow-hidden transition-all duration-300 flex flex-col">
+                                <div className="p-6 sm:p-8 md:p-12 flex-grow">
+                                    <div
+                                        onDragOver={handleDragOver}
+                                        onDragLeave={handleDragLeave}
+                                        onDrop={handleDrop}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className={`group relative flex flex-col items-center justify-center gap-4 sm:gap-6 rounded-xl border-2 border-dashed ${isDragging ? 'border-primary bg-primary/10' : selectedFiles.length > 0 ? 'border-green-400 bg-green-50' : 'border-indigo-200 dark:border-slate-600 bg-slate-50/50 dark:bg-slate-800/50'
+                                            } hover:bg-primary/5 hover:border-primary dark:hover:border-primary hover:shadow-inner transition-all duration-300 px-4 sm:px-6 py-12 sm:py-16 cursor-pointer min-h-[200px] sm:min-h-[300px]`}
+                                    >
+                                        <div className={`size-16 sm:size-20 rounded-full ${selectedFiles.length > 0 ? 'bg-green-100' : 'bg-white dark:bg-slate-700'} shadow-sm flex items-center justify-center group-hover:scale-110 transition-transform duration-300`}>
+                                            <span className={`material-symbols-outlined text-3xl sm:text-4xl ${selectedFiles.length > 0 ? 'text-green-600' : 'text-slate-400 dark:text-slate-300 group-hover:text-primary'} transition-colors`}>
+                                                {selectedFiles.length > 0 ? 'check_circle' : 'cloud_upload'}
+                                            </span>
+                                        </div>
+                                        <div className="text-center space-y-1 z-10">
+                                            {selectedFiles.length > 0 ? (
+                                                <>
+                                                    <p className="text-green-700 dark:text-green-400 text-base sm:text-lg font-bold">
+                                                        Arquivo selecionado!
+                                                    </p>
+                                                    <p className="text-slate-600 dark:text-slate-400 text-sm">
+                                                        {selectedFiles.length > 1 ? `${selectedFiles.length} arquivos selecionados` : selectedFiles[0]?.name}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <p className="text-slate-900 dark:text-white text-base sm:text-lg font-bold">
+                                                        Arraste arquivos aqui ou clique para selecionar
+                                                    </p>
+                                                    <p className="text-slate-500 dark:text-slate-400 text-sm">
+                                                        Atas, Contratos, Áudios de Assembleia
+                                                    </p>
+                                                </>
+                                            )}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="mt-2 flex items-center justify-center rounded-lg h-10 px-4 sm:px-6 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 shadow-sm text-slate-700 dark:text-slate-200 text-sm font-bold hover:bg-slate-50 dark:hover:bg-slate-600 transition-colors"
+                                        >
+                                            {selectedFiles.length > 0 ? 'Trocar Arquivo' : 'Selecionar do Computador'}
+                                        </button>
+                                        <input
+                                            ref={fileInputRef}
+                                            accept=".pdf,.docx,.mp3,.ogg,.wav"
+                                            className="hidden"
+                                            type="file"
+                                            onChange={handleFileChange}
+                                        />
+                                    </div>
+
+                                    <div className="mt-6 sm:mt-8 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-6">
+                                        <div className="flex flex-col gap-2 sm:gap-3 w-full md:w-auto">
+                                            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">Formatos Suportados</span>
+                                            <div className="flex flex-wrap gap-2">
+                                                <div className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 border border-slate-200 dark:border-slate-700">
+                                                    <span className="material-symbols-outlined text-red-500 text-[16px]">picture_as_pdf</span>
+                                                    <span className="text-slate-700 dark:text-slate-300 text-xs font-bold">PDF</span>
+                                                </div>
+                                                <div className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 border border-slate-200 dark:border-slate-700">
+                                                    <span className="material-symbols-outlined text-blue-500 text-[16px]">description</span>
+                                                    <span className="text-slate-700 dark:text-slate-300 text-xs font-bold">DOCX</span>
+                                                </div>
+                                                <div className="flex items-center gap-2 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 border border-slate-200 dark:border-slate-700">
+                                                    <span className="material-symbols-outlined text-purple-500 text-[16px]">headphones</span>
+                                                    <span className="text-slate-700 dark:text-slate-300 text-xs font-bold">MP3/WAV</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <button
+                                            onClick={handleAnalyze}
+                                            disabled={selectedFiles.length === 0}
+                                            className="w-full md:w-auto flex items-center justify-center gap-2 rounded-xl h-12 px-6 sm:px-8 bg-primary hover:bg-indigo-600 text-white text-base font-bold shadow-lg shadow-indigo-500/30 hover:shadow-indigo-500/50 hover:-translate-y-0.5 transition-all duration-200 min-w-[200px] sm:min-w-[240px] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                                        >
+                                            <span className="material-symbols-outlined">analytics</span>
+                                            <span>Iniciar Análise</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="bg-slate-50 dark:bg-slate-900/50 px-6 sm:px-8 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-center gap-2">
+                                    <span className="material-symbols-outlined text-green-600 text-sm">lock</span>
+                                    <p className="text-slate-500 dark:text-slate-400 text-xs font-medium">Criptografia de ponta a ponta.</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Sidebar - Desktop */}
+                    {analyses.length > 0 && (
+                        <aside className="w-full lg:w-80 xl:w-96 flex-shrink-0 hidden lg:flex flex-col gap-4">
+                            <div className="glass-effect h-full rounded-2xl shadow-lg border border-white/50 dark:border-slate-700/50 flex flex-col overflow-hidden">
+                                <div className="p-4 border-b border-slate-100 dark:border-slate-700 flex items-center justify-between bg-white/50 dark:bg-slate-800/50 backdrop-blur-sm">
+                                    <div className="flex items-center gap-2">
+                                        <span className="material-symbols-outlined text-slate-500 dark:text-slate-400">history</span>
+                                        <h3 className="font-bold text-slate-800 dark:text-white text-sm uppercase tracking-wide">Últimas Análises</h3>
+                                    </div>
+                                    <Link className="text-xs font-medium text-primary hover:text-indigo-700 hover:underline" href="/historico">Ver tudo</Link>
+                                </div>
+                                <div className="flex-grow overflow-y-auto sidebar-scroll p-4 space-y-3">
+                                    {analyses.slice(0, 5).map((item) => {
+                                        const statusStyle = getStatusColor(item.status);
+                                        return (
+                                            <Link
+                                                key={item.id}
+                                                href={item.fileType === 'audio' ? '/resultado-audio' : '/resultado-doc'}
+                                                className="block bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 shadow-sm hover:shadow-md hover:border-indigo-200 dark:hover:border-indigo-900 transition-all cursor-pointer group"
+                                            >
+                                                <div className="flex justify-between items-start mb-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <div className={`size-8 rounded-lg ${statusStyle.bg} ${statusStyle.text} flex items-center justify-center`}>
+                                                            <span className="material-symbols-outlined text-lg">{getIcon(item.fileType, item.status)}</span>
+                                                        </div>
+                                                        <div>
+                                                            <h4 className="text-sm font-bold text-slate-800 dark:text-white group-hover:text-primary transition-colors">{item.fileName}</h4>
+                                                            <span className="text-[10px] text-slate-500 font-medium">{item.uploadDate}</span>
+                                                        </div>
+                                                    </div>
+                                                    <span className={`${statusStyle.bg} ${statusStyle.text} text-[10px] font-bold px-2 py-0.5 rounded-full border ${statusStyle.border}`}>
+                                                        {statusStyle.label}
+                                                    </span>
+                                                </div>
+                                                {item.summary && (
+                                                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">{item.summary}</p>
+                                                )}
+                                                {item.status === 'processing' && item.progress && (
+                                                    <>
+                                                        <div className="w-full bg-slate-100 dark:bg-slate-700 rounded-full h-1.5 mt-2">
+                                                            <div className="bg-primary h-1.5 rounded-full transition-all" style={{ width: `${item.progress}%` }}></div>
+                                                        </div>
+                                                        <p className="text-[10px] text-slate-500 mt-1 text-right">{item.progress}% concluído</p>
+                                                    </>
+                                                )}
+                                            </Link>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </aside>
+                    )}
+
+                    {/* Mobile Recent Analyses */}
+                    {analyses.length > 0 && (
+                        <div className="lg:hidden">
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="font-bold text-slate-800 dark:text-white text-sm uppercase tracking-wide">Últimas Análises</h3>
+                                <Link className="text-xs font-medium text-primary hover:text-indigo-700" href="/historico">Ver tudo</Link>
+                            </div>
+                            <div className="flex gap-3 overflow-x-auto pb-2 -mx-4 px-4">
+                                {analyses.slice(0, 3).map((item) => {
+                                    const statusStyle = getStatusColor(item.status);
+                                    return (
+                                        <Link
+                                            key={item.id}
+                                            href={item.fileType === 'audio' ? '/resultado-audio' : '/resultado-doc'}
+                                            className="flex-shrink-0 w-64 bg-white dark:bg-slate-800 rounded-xl p-3 border border-slate-100 dark:border-slate-700 shadow-sm"
+                                        >
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <div className={`size-8 rounded-lg ${statusStyle.bg} ${statusStyle.text} flex items-center justify-center`}>
+                                                    <span className="material-symbols-outlined text-lg">{getIcon(item.fileType, item.status)}</span>
+                                                </div>
+                                                <div className="flex-1 min-w-0">
+                                                    <h4 className="text-sm font-bold text-slate-800 dark:text-white truncate">{item.fileName}</h4>
+                                                    <span className="text-[10px] text-slate-500">{item.uploadDate}</span>
+                                                </div>
+                                            </div>
+                                            <span className={`${statusStyle.bg} ${statusStyle.text} text-[10px] font-bold px-2 py-0.5 rounded-full`}>
+                                                {statusStyle.label}
+                                            </span>
+                                        </Link>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </main>
+
+                {/* Footer */}
+                <footer className="w-full py-4 text-center border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-slate-400 text-xs">© 2024 SíndicoDoc • Todos os direitos reservados</p>
+                </footer>
+            </div>
+        </>
+    );
+}
